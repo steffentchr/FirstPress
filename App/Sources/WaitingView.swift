@@ -55,6 +55,16 @@ struct WaitingView: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
             }
+            if let following = firstPress.state.following {
+                // No deck here: this phone follows one that has, once found.
+                Text(following.isLocalNetworkDenied
+                     ? "To follow First Press on another iPhone, allow local network access in Settings › Permissions."
+                     : "Or open First Press on the iPhone by the record deck. This one will follow it.")
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .padding(.top, 8)
+            }
         }
     }
 

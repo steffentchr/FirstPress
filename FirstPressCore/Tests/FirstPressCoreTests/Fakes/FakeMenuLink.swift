@@ -57,6 +57,8 @@ final class FakeMenuServer: MenuServer {
         return id
     }
 
+    func stopLooking(_ link: FakeMenuLink) { looking.removeAll { $0 === link } }
+
     func announce(_ connection: MenuConnectionID) { handler?(.connected(connection)) }
 
     /// Every message the phone received from any First Press Menu, in order.
@@ -123,6 +125,14 @@ final class FakeMenuLink: MenuLink {
     func send(_ message: Data) {
         guard let connection else { return }
         server.receive(message, from: connection)
+    }
+
+    func disconnect() {
+        isLooking = false
+        server.stopLooking(self)
+        guard let id = connection else { return }
+        connection = nil
+        server.forget(id)
     }
 
     var isConnected: Bool { connection != nil }

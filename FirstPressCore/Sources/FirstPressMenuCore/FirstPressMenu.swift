@@ -7,20 +7,8 @@ import FirstPressCore
 @MainActor
 @Observable
 public final class FirstPressMenu {
-    public enum Connection: Sendable, Equatable {
-        /// Looking for First Press on the network, not reached yet: from launch
-        /// until the first link is up, however long that takes.
-        case looking
-        /// Linked to First Press on the iPhone.
-        case connected
-        /// A live link dropped: First Press stopped running, or the phone left
-        /// the network. The last snapshot stays on screen, greyed, while
-        /// First Press Menu keeps trying.
-        case cantBeReached
-        /// The phone speaks a newer major version of the wire contract than
-        /// this First Press Menu. It shows nothing from it and sends nothing.
-        case needsUpdate
-    }
+    /// The link's states, shared with a following phone.
+    public typealias Connection = LinkState.Connection
 
     /// What the panel's header shows.
     public enum Header: Sendable, Equatable {
@@ -46,11 +34,7 @@ public final class FirstPressMenu {
         case allowLocalNetwork
     }
 
-    /// How long First Press Menu waits before trying again: doubling from 1 s
-    /// after each failed attempt, to at most 30 s.
-    static let retryDelays: [TimeInterval] = [1, 2, 4, 8, 16, 30]
-
-    public private(set) var connection = Connection.looking
+    public var connection: Connection { linkState.connection }
 
     /// The panel is showing. No notification is posted meanwhile, for a new
     /// Track or a Flip: the listener can see it already.
@@ -68,25 +52,20 @@ public final class FirstPressMenu {
     public var postsNotifications: Bool {
         notificationsAreOn && !notificationsAreDenied
     }
-    /// The last snapshot from the phone, kept while it can't be reached.
-    private var snapshot: MenuSnapshot?
-    /// The link says macOS hasn't allowed First Press Menu on the local
-    /// network. Until the link is up again.
-    private var isLocalNetworkDenied = false
+    /// What the follower knows, copied here so the views follow it.
+    private var linkState = LinkState()
+    private var snapshot: MenuSnapshot? { linkState.snapshot }
+    private var isLocalNetworkDenied: Bool { linkState.isLocalNetworkDenied }
 
     public var header: Header {
-        if connection == .needsUpdate { return .updateFirstPressMenu }
         let notFound: Header = isLocalNetworkDenied ? .allowLocalNetwork : .lookingForFirstPress
-        guard let snapshot else { return notFound }
-        if let track = snapshot.track { return .track(track) }
-        // After a drop-out only a Track is kept on screen.
-        if connection == .cantBeReached { return notFound }
-        if snapshot.page == .nowPlaying, snapshot.record == .flipped {
-            return .betweenSides(lastTrack: snapshot.lastTrack)
-        }
-        switch (snapshot.page, snapshot.record) {
-        case (.nowPlaying, .playing), (.nowPlaying, .gap): return .recordNotIdentified
-        default: return .waitingForRecord
+        switch linkState.showing {
+        case .needsUpdate: return .updateFirstPressMenu
+        case .notFound: return notFound
+        case .track(let track): return .track(track)
+        case .waitingForRecord: return .waitingForRecord
+        case .recordNotIdentified: return .recordNotIdentified
+        case .betweenSides(let lastTrack): return .betweenSides(lastTrack: lastTrack)
         }
     }
 
@@ -104,37 +83,20 @@ public final class FirstPressMenu {
         showsLineBeneathTrack && isLocalNetworkDenied
     }
 
-    private var showsLineBeneathTrack: Bool {
-        guard connection == .cantBeReached else { return false }
-        if case .track = header { return true }
-        return false
-    }
+    private var showsLineBeneathTrack: Bool { linkState.showsLineBeneathTrack }
 
     /// History as the panel lists it under the header: at most 10 Tracks,
     /// newest first, each once, the current one left out. Kept, greyed,
     /// while the phone can't be reached.
-    public var history: [Track] {
-        snapshot?.recentPlays.map(\.track) ?? []
-    }
+    public var history: [Track] { linkState.history }
 
     /// The Sonos Rooms First Press has found, by name, as the phone's Rooms
     /// sheet lists them. Kept, greyed, while the phone can't be reached.
-    public var rooms: [MenuSnapshot.Room] {
-        (snapshot?.rooms ?? []).map { room in
-            // A slider being dragged shows where it is, not the phone's last
-            // answer, which can lag behind while volumes are held back.
-            guard let volume = draggedVolumes[room.id] else { return room }
-            var dragged = room
-            dragged.volume = volume
-            return dragged
-        }
-    }
+    public var rooms: [MenuSnapshot.Room] { linkState.rooms }
 
     /// This iPhone, the Phone output. Nil before the first snapshot, or from
     /// an older phone that doesn't send it.
-    public var phoneOutput: MenuSnapshot.PhoneOutput? {
-        snapshot?.phoneOutput
-    }
+    public var phoneOutput: MenuSnapshot.PhoneOutput? { linkState.phoneOutput }
 
     /// Where First Press plays, as the footer says it: the first switched-on
     /// Room's name plus "+N" for the others, This iPhone counted, or "No
@@ -159,73 +121,36 @@ public final class FirstPressMenu {
     /// Switches a Room on or off on the phone, at once: mid-Session it is
     /// taken over or let go; outside one it is chosen for the next.
     public func switchRoom(_ id: MenuSnapshot.Room.ID, on: Bool) {
-        send(.switchRoom(id: id, on: on))
+        follower.switchRoom(id, on: on)
     }
 
     /// Sets a Room's volume on the phone, 0 to 100: a click, or the end of
     /// a drag. Sent at once.
     public func setVolume(_ volume: Int, for id: MenuSnapshot.Room.ID) {
-        volumeTimers.removeValue(forKey: id)?.cancel()
-        draggedVolumes[id] = nil
-        sendVolume(volume, for: id)
+        follower.setVolume(volume, for: id)
     }
 
     /// A Room's volume slider moved while being dragged. The phone hears at
-    /// most one volume per `volumeInterval`, the latest each time, so the
-    /// Room follows the drag without flooding the phone. Call `setVolume`
-    /// on release.
+    /// most one volume per `volumeInterval`, the latest each time. Call
+    /// `setVolume` on release.
     public func dragVolume(_ volume: Int, for id: MenuSnapshot.Room.ID) {
-        guard canControl else { return }
-        draggedVolumes[id] = volume
-        guard volumeTimers[id] == nil else { return }
-        let elapsed = lastVolumeSent[id].map { scheduler.now.timeIntervalSince($0) } ?? .infinity
-        if elapsed >= Self.volumeInterval {
-            sendVolume(volume, for: id)
-            return
-        }
-        volumeTimers[id] = scheduler.schedule(after: Self.volumeInterval - elapsed) { [weak self] in
-            guard let self else { return }
-            volumeTimers[id] = nil
-            if let latest = draggedVolumes[id] { sendVolume(latest, for: id) }
-        }
+        follower.dragVolume(volume, for: id)
     }
 
-    /// The shortest time between two volumes sent while a slider is dragged:
-    /// about 10 a second.
-    public static let volumeInterval: TimeInterval = 0.1
-
-    private func sendVolume(_ volume: Int, for id: MenuSnapshot.Room.ID) {
-        lastVolumeSent[id] = scheduler.now
-        send(.setVolume(id: id, volume: volume))
-    }
+    /// The shortest time between two volumes sent while a slider is dragged.
+    public static let volumeInterval = LinkFollower.volumeInterval
 
     /// Switches This iPhone on or off on the phone.
     public func switchPhoneOutput(on: Bool) {
-        send(.switchPhoneOutput(on: on))
-    }
-
-    private func send(_ command: MenuCommand) {
-        guard canControl else { return }
-        link.send(MenuWire.encode(command))
+        follower.switchPhoneOutput(on: on)
     }
 
     /// A Record is playing on the phone, in a Gap or not: the menu-bar icon
     /// changes subtly.
-    public var isRecordPlaying: Bool {
-        guard connection == .connected, let record = snapshot?.record else { return false }
-        return record != .flipped
-    }
+    public var isRecordPlaying: Bool { linkState.isRecordPlaying }
 
-    /// Volumes of sliders being dragged, by Room.
-    private var draggedVolumes: [MenuSnapshot.Room.ID: Int] = [:]
-    @ObservationIgnored private var lastVolumeSent: [MenuSnapshot.Room.ID: Date] = [:]
-    @ObservationIgnored private var volumeTimers: [MenuSnapshot.Room.ID: any ScheduledWork] = [:]
-    @ObservationIgnored private let link: any MenuLink
-    @ObservationIgnored private let scheduler: any Scheduler
+    @ObservationIgnored private let follower: LinkFollower
     @ObservationIgnored private let notifier: (any MenuNotifier)?
-    @ObservationIgnored private var retryTimer: (any ScheduledWork)?
-    /// Failed attempts since the link was last up.
-    @ObservationIgnored private var failures = 0
     /// The link is up and its first snapshot hasn't arrived: the Track in
     /// it was already playing, so it gets no notification.
     @ObservationIgnored private var awaitingFirstSnapshot = false
@@ -233,48 +158,22 @@ public final class FirstPressMenu {
     @ObservationIgnored private var isFlipNotificationPosted = false
 
     public init(link: any MenuLink, scheduler: any Scheduler, notifier: (any MenuNotifier)? = nil) {
-        self.link = link
-        self.scheduler = scheduler
+        follower = LinkFollower(link: link, scheduler: scheduler)
         self.notifier = notifier
     }
 
     /// Call once at launch: starts looking for First Press.
     public func start() {
-        link.setEventHandler { [weak self] event in
-            self?.handle(event)
+        follower.onChange = { [weak self] state in
+            self?.linkState = state
         }
-        link.connect()
-    }
-
-    private func handle(_ event: MenuLinkEvent) {
-        switch event {
-        case .connected:
-            isLocalNetworkDenied = false
-            failures = 0
-            awaitingFirstSnapshot = true
-            connection = .connected
-        case .disconnected:
-            // Until First Press has been reached once, a failed attempt is
-            // still looking.
-            if connection != .looking { connection = .cantBeReached }
-            retry()
-        case .localNetworkDenied:
-            isLocalNetworkDenied = true
-        case .received(let data):
-            switch MenuWire.decode(data) {
-            case .snapshot(let snapshot):
-                notifyIfNew(snapshot.track)
-                notifyIfFlipped(snapshot)
-                awaitingFirstSnapshot = false
-                self.snapshot = snapshot
-                connection = .connected
-            case .newerMajor:
-                snapshot = nil
-                connection = .needsUpdate
-            case .unknown:
-                break
-            }
+        follower.onSnapshot = { [weak self] _, next, isFirst in
+            guard let self else { return }
+            awaitingFirstSnapshot = isFirst
+            notifyIfNew(next.track)
+            notifyIfFlipped(next)
         }
+        follower.start()
     }
 
     /// One notification for each Track identified while connected: not the
@@ -299,15 +198,6 @@ public final class FirstPressMenu {
         guard postsNotifications, !isPanelOpen else { return }
         isFlipNotificationPosted = true
         notifier?.notifyFlip(lastTrack: next.lastTrack)
-    }
-
-    private func retry() {
-        let delay = Self.retryDelays[min(failures, Self.retryDelays.count - 1)]
-        failures += 1
-        retryTimer?.cancel()
-        retryTimer = scheduler.schedule(after: delay) { [weak self] in
-            self?.link.connect()
-        }
     }
 }
 

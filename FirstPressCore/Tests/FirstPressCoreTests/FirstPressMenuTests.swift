@@ -132,17 +132,25 @@ struct FirstPressMenuTests {
         #expect(menu.header == .betweenSides(lastTrack: nil))
     }
 
-    @Test("The phone's input pages show as waiting for a Record")
+    @Test("An input page, as an older phone still sends it, shows as waiting for a Record")
     func inputPagesShowAsWaiting() {
         let world = World()
+        let (menu, link) = world.firstPressMenu()
+
+        link.deliver(json: #"{"type": "snapshot", "major": 1, "page": "chooseInput", "recentPlays": []}"#)
+
+        #expect(menu.header == .waitingForRecord)
+    }
+
+    @Test("A phone whose deck is unplugged outside a Session is no longer found: First Press Menu looks for First Press")
+    func unpluggedDeckIsNotFound() {
+        let world = World()
         let (menu, _) = world.firstPressMenu()
-        let sentBefore = world.menuServer.sentCount
 
         world.input.unplug(AudioInputDevice.deck.id)
 
         #expect(world.firstPress.state.page == .chooseInput(.notConnected))
-        #expect(world.menuServer.sentCount == sentBefore + 1)
-        #expect(menu.header == .waitingForRecord)
+        #expect(menu.header == .lookingForFirstPress)
     }
 
     @Test("First Press Menu says it's looking for First Press until it finds it, however long that takes")

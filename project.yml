@@ -49,7 +49,7 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: First Press
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "First Press listens to your record deck's USB input so it can play the Record in your Sonos Rooms. It only uses the input you choose in Settings."
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "First Press finds your Sonos Rooms and plays your Record to them over your home network, and shows what's playing in First Press Menu on your Mac."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "First Press finds your Sonos Rooms and plays your Record to them over your home network, shows what's playing in First Press Menu on your Mac, and follows a First Press on another iPhone."
         # The launch screen is defined in App/Info.plist (the start screen's artwork).
         INFOPLIST_KEY_UILaunchScreen_Generation: NO
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -67,6 +67,7 @@ targets:
       # FirstPressCore.
       - App/Sources/Adapters/MainQueueScheduler.swift
       - App/Sources/Adapters/MenuNetwork.swift
+      - App/Sources/Adapters/BonjourMenuLink.swift
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig

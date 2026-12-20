@@ -171,4 +171,5 @@ private final class DemoLink: MenuLink {
         handler?(.received(message))
     }
     func send(_ message: Data) {}
+    func disconnect() {}
 }

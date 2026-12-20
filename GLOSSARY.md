@@ -32,6 +32,10 @@ _Avoid_: Monitor, local playback, passthrough
 The Mac menu-bar app that shows and controls a First Press running on an iPhone on the same network.
 _Avoid_: Remote, companion, client, Mac app, Pressing Menu
 
+**Following**:
+A First Press without a record deck showing and controlling another First Press on the same network.
+_Avoid_: Remote, client, companion
+
 **Takeover**:
 First Press making a Room play the turntable, whatever that Room was doing before.
 _Avoid_: Grab, hijack

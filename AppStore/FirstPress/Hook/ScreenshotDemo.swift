@@ -60,7 +60,8 @@ enum ScreenshotDemo {
             phoneOutput: FakePhoneOutput(), recognizer: recognizer, artwork: artwork,
             lastFm: LastFmPorts(account: .test, http: lastFm, webAuth: FakeWebAuth(),
                                 keychain: FakeKeychain(session: LastFmSession(username: demo.lastFmUsername, key: "K"))),
-            menuServer: SilentMenuServer()
+            menuServer: SilentMenuServer(),
+            link: SilentMenuLink()
         )
         keep = [input, sonos, store, recognizer, artwork, lastFm]
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -89,4 +90,13 @@ private final class SilentMenuServer: MenuServer {
     func start() {}
     func stop() {}
     func send(_ message: Data, to connection: MenuConnectionID) {}
+}
+
+/// No other First Press to follow: the demo phone has its deck.
+@MainActor
+private final class SilentMenuLink: MenuLink {
+    func setEventHandler(_ handler: @escaping @MainActor (MenuLinkEvent) -> Void) {}
+    func connect() {}
+    func send(_ message: Data) {}
+    func disconnect() {}
 }

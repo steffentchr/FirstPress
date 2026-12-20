@@ -18,6 +18,9 @@ public struct FirstPressState: Sendable, Equatable {
     /// The stream can't be served right now, so Rooms have nothing to fetch.
     /// First Press keeps trying.
     public var isStreamDown = false
+    /// The First Press this one follows, while it has no deck of its own.
+    /// Nil while it isn't looking for one.
+    public var following: LinkState?
 
     public init(
         input: InputState = InputState(),
@@ -48,9 +51,19 @@ public struct FirstPressState: Sendable, Equatable {
 
     public var page: Page {
         if case .running = session { return .nowPlaying }
+        if wantsToFollow, let following, following.showing != .notFound { return .following }
         if input.chosenID == nil { return .chooseInput(.noneChosen) }
         if input.status == .missing { return .chooseInput(.notConnected) }
         return .waiting
+    }
+}
+
+extension FirstPressState {
+    /// No deck and no Session: this First Press looks for another to follow,
+    /// and isn't one to be followed itself.
+    var wantsToFollow: Bool {
+        guard case .idle = session else { return false }
+        return input.chosenID == nil || input.status == .missing
     }
 }
 
@@ -69,6 +82,8 @@ public enum Page: Sendable, Equatable {
     case waiting
     /// A Session is running: the current Track shows.
     case nowPlaying
+    /// No deck here, and another First Press is found: its Track shows.
+    case following
 }
 
 /// Whether Plays go to Last.fm, as Settings shows it.

@@ -3,8 +3,8 @@ import Network
 
 /// The network both ends of the First Press Menu link agree on (ADR-0004): the
 /// Bonjour service type, and WebSocket over TCP carrying one JSON message
-/// per text frame. Shared by the phone's BonjourMenuServer and First Press
-/// Menu's BonjourMenuLink; it imports only Foundation and Network.
+/// per text frame. Shared by BonjourMenuServer and BonjourMenuLink; it imports
+/// only Foundation and Network.
 enum MenuNetwork {
     /// The Bonjour service First Press advertises and First Press Menu browses.
     static let serviceType = "_firstpress._tcp"

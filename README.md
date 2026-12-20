@@ -160,6 +160,15 @@ Changing the gain means calibrating again. If the noise floor is high because of
 
 The defaults are a start threshold of −50 dBFS, a 1.5 s start delay, a 12 s Flip threshold, and a 45 s stop delay. The stop delay counts from when the silence began, and it must be longer than the Flip threshold.
 
+## Following from another iPhone
+
+A First Press with no record deck connected looks for another First Press on the same network and **follows** it ([ADR 0005](docs/adr/0005-following-over-the-menu-link.md)). It shows that phone's current Track and History, and its Rooms sheet switches that phone's Rooms, sets their volumes and switches its Phone output. Nothing is typed in or paired. Connect a deck to the following phone and it is a bridge again.
+
+- The phone with the deck must be running First Press, in front or in kiosk mode.
+- While it looks, the following phone still asks for its input. If the link drops, the last Track and History stay on screen, greyed, and it reconnects by itself.
+- It keeps no History of its own and sends nothing to Last.fm: the phone that heard the Play does both.
+- A phone without a deck is never found, by another phone or by First Press Menu.
+
 ## First Press Menu on your Mac
 
 **First Press Menu** is a menu-bar app for a Mac (macOS 26 or later) on the same network as the phone. It shows what First Press is playing without getting up. It finds First Press on the iPhone by itself over Bonjour and talks to it over a WebSocket, with no pairing ([ADR 0004](docs/adr/0004-first-press-menu-link.md)). The iPhone stays in charge: First Press Menu only shows First Press's state and sends the same intents as the phone's own controls. First Press must be running on the phone, in front or in kiosk mode.

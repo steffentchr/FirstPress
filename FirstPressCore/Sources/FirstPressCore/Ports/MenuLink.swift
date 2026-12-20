@@ -13,9 +13,10 @@ public enum MenuLinkEvent: Sendable, Equatable {
     case localNetworkDenied
 }
 
-/// Port: First Press Menu's side of the link to the phone. Production: finds
+/// Port: the following side of the link to a First Press: First Press Menu's,
+/// or a First Press without a deck (ADR-0004, ADR-0005). Production: finds
 /// `_firstpress._tcp` over Bonjour and opens a WebSocket to the first First Press
-/// it finds (ADR-0004).
+/// it finds.
 @MainActor
 public protocol MenuLink: AnyObject {
     func setEventHandler(_ handler: @escaping @MainActor (MenuLinkEvent) -> Void)
@@ -25,4 +26,6 @@ public protocol MenuLink: AnyObject {
     func connect()
     /// Sends one message to the phone.
     func send(_ message: Data)
+    /// Stops looking and closes the link, without reporting it.
+    func disconnect()
 }

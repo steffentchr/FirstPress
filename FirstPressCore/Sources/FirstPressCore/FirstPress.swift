@@ -7,6 +7,7 @@ import Observation
 public final class FirstPress {
     public internal(set) var state = FirstPressState() {
         didSet {
+            if state.wantsToFollow != oldValue.wantsToFollow { followingMayHaveChanged() }
             // Cheap enough for every level meter update: most change none of these.
             guard state.page != oldValue.page || state.session != oldValue.session || state.play != oldValue.play
                 || state.rooms != oldValue.rooms || state.phoneOutput != oldValue.phoneOutput
@@ -56,8 +57,11 @@ public final class FirstPress {
     @ObservationIgnored private let encoder: any MP3Encoder
     @ObservationIgnored let phoneOutput: any PhoneOutput
     @ObservationIgnored let menuServer: any MenuServer
+    /// Follows another First Press while this one has no deck.
+    @ObservationIgnored let follower: LinkFollower
     /// The First Press Menus connected now.
     @ObservationIgnored var menuConnections: Set<MenuConnectionID> = []
+    @ObservationIgnored var isMenuServerStarted = false
     /// The last Track identified in the current Session, nil if none was
     /// yet: First Press Menu names it between sides.
     @ObservationIgnored var sessionLastTrack: Track?
@@ -98,8 +102,10 @@ public final class FirstPress {
         recognizer: any Recognizer,
         artwork: any ArtworkDownloader,
         lastFm: LastFmPorts,
-        menuServer: any MenuServer
+        menuServer: any MenuServer,
+        link: any MenuLink
     ) {
+        follower = LinkFollower(link: link, scheduler: scheduler)
         self.audioInput = audioInput
         self.menuServer = menuServer
         self.phoneOutput = phoneOutput
@@ -143,7 +149,12 @@ public final class FirstPress {
         // one thing at a time, and the local network prompt waits.
         if settings.inputID != nil { startServices() }
         startCapture()
+        isStarted = true
+        followingMayHaveChanged()
     }
+
+    /// `start()` has run: until then nothing looks or advertises.
+    @ObservationIgnored var isStarted = false
 
     @ObservationIgnored private var servicesStarted = false
 
@@ -155,7 +166,6 @@ public final class FirstPress {
         stream.onDownChanged = { [weak self] isDown in self?.state.isStreamDown = isDown }
         stream.start(port: Self.streamPort)
         startDiscovery()
-        startMenuServer()
     }
 
     private func handle(_ event: AudioInputEvent) {
@@ -236,6 +246,7 @@ public final class FirstPress {
     public func cameToForeground() {
         wakeScreen()
         showControls()
+        follower.retryNow()
         if captureTimer != nil, !isCapturing { startCapture() }
     }
 
@@ -354,11 +365,13 @@ public final class FirstPress {
         state.session = .running(records: records, record: record)
     }
 
-    /// A Record is playing, in a Gap or not.
+    /// A Record is playing, in a Gap or not: here, or on the First Press
+    /// this one follows.
     private var isRecordPlaying: Bool {
+        if state.following?.isRecordPlaying == true { return true }
         switch state.session {
-        case .running(_, .playing), .running(_, .gap): true
-        default: false
+        case .running(_, .playing), .running(_, .gap): return true
+        default: return false
         }
     }
 

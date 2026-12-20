@@ -5,10 +5,21 @@ import Foundation
 /// shows changes. Level meter updates never send one.
 extension FirstPress {
     func startMenuServer() {
+        guard !isMenuServerStarted else { return }
+        isMenuServerStarted = true
         menuServer.setEventHandler { [weak self] event in
             self?.handle(event)
         }
         menuServer.start()
+    }
+
+    /// A First Press without a deck isn't one to follow: nothing finds it.
+    func stopMenuServer() {
+        guard isMenuServerStarted else { return }
+        isMenuServerStarted = false
+        menuServer.stop()
+        menuConnections = []
+        lastMenuSnapshot = nil
     }
 
     private func handle(_ event: MenuServerEvent) {
@@ -46,7 +57,7 @@ extension FirstPress {
     var menuSnapshot: MenuSnapshot {
         let page: MenuSnapshot.Page = switch state.page {
         case .chooseInput: .chooseInput
-        case .waiting: .waiting
+        case .waiting, .following: .waiting
         case .nowPlaying: .nowPlaying
         }
         let record: MenuSnapshot.Record? = switch state.session {

@@ -25,9 +25,10 @@ swift test --package-path FirstPressCore
   | `LastFmHTTP`, `WebAuth`, `Keychain` | Last.fm calls, sign-in and the stored session |
   | `Store` | Settings, History and the scrobble queue |
   | `Scheduler` | Time and timers |
-  | `MenuServer` | First Press Menus connected over the network: snapshots out, commands (Rooms, volumes, This iPhone) in |
+  | `MenuServer` | First Press Menus and following phones connected over the network: snapshots out, commands (Rooms, volumes, This iPhone) in |
+  | `MenuLink` | The other end of that link: the First Press this one follows while it has no deck |
 
-- **`FirstPressMenuCore`** is a second library product: First Press Menu's model (`FirstPressMenu`), which its views render. It reaches the phone only through its `MenuLink` port, posts notifications through its `MenuNotifier` port, and shares the wire types (`MenuSnapshot`, `MenuWire`) with the core. Like the core, it imports only Foundation and Observation. See ADR-0004.
+- **`FirstPressMenuCore`** is a second library product: First Press Menu's model (`FirstPressMenu`), which its views render. It follows the phone with the core's `LinkFollower`, over the `MenuLink` port a following phone uses too, posts notifications through its `MenuNotifier` port, and shares the wire types (`MenuSnapshot`, `MenuWire`) with the core. Like the core, it imports only Foundation and Observation. See ADR-0004 and ADR-0005.
 - **Protocol logic lives here, not in the adapters.** That covers the SOAP envelopes, ICY stream framing, Last.fm request signing, detection, resampling and First Press Menu's wire contract. The adapters only move bytes and call system APIs, so the logic is tested.
 
 ## Tests
@@ -37,7 +38,8 @@ Tests use Swift Testing and drive `FirstPress` through its public interface only
 - the requests a fake Sonos household receives;
 - the bytes a stream client reads;
 - the published state and stored Plays;
-- what a First Press Menu shows, joined to a real `FirstPress` by an in-memory link (`FakeMenuLink`, `World.firstPressMenu()`).
+- what a First Press Menu shows, joined to a real `FirstPress` by an in-memory link (`FakeMenuLink`, `World.firstPressMenu()`);
+- what a second, deckless `FirstPress` shows and does to the first, joined the same way (`World.follower()`).
 
 The fakes live in `Tests/FirstPressCoreTests/Fakes`. `FakeSonos` models the parts of real Sonos behaviour that matter to First Press: groups, members refusing playback commands with error 800, and members always reporting PLAYING.
 

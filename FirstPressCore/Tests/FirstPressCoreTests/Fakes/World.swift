@@ -17,7 +17,8 @@ extension FirstPress {
             recognizer: FakeRecognizer(),
             artwork: FakeArtworkDownloader(),
             lastFm: LastFmPorts(account: .test, http: FakeLastFm(), webAuth: FakeWebAuth(), keychain: FakeKeychain()),
-            menuServer: FakeMenuServer()
+            menuServer: FakeMenuServer(),
+            link: FakeMenuLink(server: FakeMenuServer())
         )
     }
 }
@@ -38,6 +39,8 @@ struct World {
     let webAuth = FakeWebAuth()
     let keychain: FakeKeychain
     let menuServer = FakeMenuServer()
+    /// This phone's own look for another First Press: there is none.
+    let link = FakeMenuLink(server: FakeMenuServer())
     let firstPress: FirstPress
 
     /// `lastFm` is the session in the Keychain at launch: by default Last.fm
@@ -69,7 +72,8 @@ struct World {
             recognizer: recognizer,
             artwork: artwork,
             lastFm: LastFmPorts(account: account, http: lastFm, webAuth: webAuth, keychain: self.keychain),
-            menuServer: menuServer
+            menuServer: menuServer,
+            link: link
         )
         firstPress.start()
     }
@@ -83,6 +87,35 @@ struct World {
         let menu = FirstPressMenu(link: link, scheduler: scheduler)
         menu.start()
         return (menu, link)
+    }
+
+    /// A second iPhone on the same network, running First Press with no
+    /// deck: it finds this phone over an in-memory link.
+    func follower(
+        settings: Settings = Settings(),
+        inputs: [AudioInputDevice] = [],
+        localNetworkDenied: Bool = false
+    ) -> Follower {
+        let link = FakeMenuLink(server: menuServer)
+        link.isLocalNetworkDenied = localNetworkDenied
+        let input = FakeAudioInput(availableInputs: inputs)
+        let server = FakeMenuServer()
+        let firstPress = FirstPress(
+            audioInput: input,
+            store: FakeStore(settings: settings),
+            scheduler: scheduler,
+            sonos: FakeSonosNetwork(),
+            streamSink: FakeStreamSink(),
+            encoder: PassThroughEncoder(),
+            phoneOutput: FakePhoneOutput(),
+            recognizer: FakeRecognizer(),
+            artwork: FakeArtworkDownloader(),
+            lastFm: LastFmPorts(account: .test, http: FakeLastFm(), webAuth: FakeWebAuth(), keychain: FakeKeychain()),
+            menuServer: server,
+            link: link
+        )
+        firstPress.start()
+        return Follower(firstPress: firstPress, link: link, input: input, menuServer: server)
     }
 
     /// Plays mono samples from the deck in real time.
@@ -99,4 +132,17 @@ struct World {
     func silence(seconds: Double) {
         play(Signal.square(amplitude: 0.001, seconds: seconds, sampleRate: 44_100))
     }
+}
+
+/// A First Press with no deck, and its ends of the network.
+@MainActor
+struct Follower {
+    let firstPress: FirstPress
+    let link: FakeMenuLink
+    let input: FakeAudioInput
+    /// What it would be found through, if it advertised itself.
+    let menuServer: FakeMenuServer
+
+    var state: FirstPressState { firstPress.state }
+    var following: LinkState? { firstPress.state.following }
 }

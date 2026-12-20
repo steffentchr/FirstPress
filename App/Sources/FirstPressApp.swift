@@ -30,7 +30,8 @@ struct FirstPressApp: App {
                 webAuth: WebAuthenticationSession(),
                 keychain: KeychainCredentials()
             ),
-            menuServer: BonjourMenuServer()
+            menuServer: BonjourMenuServer(),
+            link: BonjourMenuLink()
         ))
     }
 

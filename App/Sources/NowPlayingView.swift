@@ -64,7 +64,7 @@ private struct ScrolledKey: PreferenceKey {
 
 /// The current Track, or the app's artwork in grey while there is none. Both
 /// take the same space, so nothing moves when a Track appears or goes.
-private struct CurrentTrackView: View {
+struct CurrentTrackView: View {
     let track: Track?
 
     var body: some View {

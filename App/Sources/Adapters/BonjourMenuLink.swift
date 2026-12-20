@@ -1,12 +1,13 @@
 import Foundation
 import Network
-import FirstPressMenuCore
+import FirstPressCore
 
 /// Production MenuLink: browses Bonjour for `_firstpress._tcp` and opens a
 /// WebSocket over Network.framework to the first First Press it finds
-/// (ADR-0004). Choosing among several iPhones is out of scope.
+/// (ADR-0004). Choosing among several iPhones is out of scope. Shared by
+/// First Press Menu and by a First Press that follows another (ADR-0005).
 ///
-/// It only moves messages; when to retry is First Press Menu's model's call.
+/// It only moves messages; when to retry is the core's call.
 @MainActor
 final class BonjourMenuLink: MenuLink {
     private var handler: (@MainActor (MenuLinkEvent) -> Void)?
@@ -60,6 +61,13 @@ final class BonjourMenuLink: MenuLink {
     func send(_ message: Data) {
         guard let connection else { return }
         MenuNetwork.send(message, on: connection)
+    }
+
+    func disconnect() {
+        stopBrowsing()
+        guard let connection else { return }
+        self.connection = nil
+        connection.cancel()
     }
 
     private func stopBrowsing() {

@@ -18,7 +18,11 @@ struct RootView: View {
     private var page: Page { firstPress.state.page }
 
     /// White over the start screen's orange; the primary colour on Now Playing.
-    private var iconColor: Color { page == .nowPlaying ? .primary : .white }
+    private var iconColor: Color { showsTrack ? .primary : .white }
+
+    /// Now Playing, here or on the First Press this one follows: the pages
+    /// that take the appearance, where the start screen is always orange.
+    private var showsTrack: Bool { page == .nowPlaying || page == .following }
 
     var body: some View {
         NavigationStack {
@@ -33,6 +37,10 @@ struct RootView: View {
                         .overlay(alignment: .top) {
                             if firstPress.state.isStreamDown { StreamDownLine() }
                         }
+                case .following:
+                    if let following = firstPress.state.following {
+                        FollowingView(following: following)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -63,7 +71,13 @@ struct RootView: View {
                     .preferredColorScheme(sheetColorScheme)
             }
             .sheet(isPresented: $showingRooms) {
-                RoomsSheet(firstPress: firstPress)
+                Group {
+                    if page == .following {
+                        FollowedRoomsSheet(firstPress: firstPress)
+                    } else {
+                        RoomsSheet(firstPress: firstPress)
+                    }
+                }
                     .screenBlanker(firstPress)
                     .preferredColorScheme(sheetColorScheme)
             }
@@ -97,7 +111,7 @@ struct RootView: View {
     /// Dark on the start screen; the appearance on Now Playing, where nil
     /// (System) follows iOS.
     private var windowColorScheme: ColorScheme? {
-        page == .nowPlaying ? appearance.colorScheme : .dark
+        showsTrack ? appearance.colorScheme : .dark
     }
     /// The sheets' appearance. They inherit the window's, which is held dark
     /// on the start screen, so System is resolved to iOS's own setting.
