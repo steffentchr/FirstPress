@@ -10,6 +10,9 @@ public enum StreamSinkEvent: Sendable, Equatable {
     /// A client asked for the stream. `wantsMetadata` is true when it sent `Icy-MetaData: 1`.
     case connected(StreamClientID, path: String, wantsMetadata: Bool)
     case disconnected(StreamClientID)
+    /// The listener died after it had started: every client is gone with it.
+    /// The core starts it again.
+    case stoppedListening
 }
 
 /// Port: where framed stream bytes go. The core does the ICY framing and

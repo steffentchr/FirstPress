@@ -118,7 +118,17 @@ final class FakeStreamSink: StreamSink {
     private var handler: (@MainActor (StreamSinkEvent) -> Void)?
 
     func setEventHandler(_ handler: @escaping @MainActor (StreamSinkEvent) -> Void) { self.handler = handler }
-    func startListening(port: UInt16) throws { listeningPort = port }
+    struct CannotListen: Error {}
+    /// How many of the next `startListening` calls throw, as a port still in
+    /// use does.
+    var listenFailures = 0
+    func startListening(port: UInt16) throws {
+        if listenFailures > 0 {
+            listenFailures -= 1
+            throw CannotListen()
+        }
+        listeningPort = port
+    }
     func stopListening() { listeningPort = nil }
     func sendHeaders(_ headers: [String: String], to client: StreamClientID) { self.headers[client] = headers }
     func send(_ bytes: Data, to client: StreamClientID) { received[client, default: Data()].append(bytes) }
@@ -130,5 +140,11 @@ final class FakeStreamSink: StreamSink {
 
     func disconnect(_ client: StreamClientID) {
         handler?(.disconnected(client))
+    }
+
+    /// The listener dies, as it does when the app was suspended or Wi-Fi went.
+    func failListening() {
+        listeningPort = nil
+        handler?(.stoppedListening)
     }
 }

@@ -45,7 +45,14 @@ extension FirstPress {
     }
 
     private func poll() async {
-        guard case .running = state.session, let leader = hold.leader, let leaderHost = roomHosts[leader] else { return }
+        guard case .running = state.session else { return }
+        guard let leader = hold.leader else {
+            // No Room took the stream yet: the phone had no address, or none
+            // answered. Stepped-back Rooms are passed over, as ever.
+            await takeOver(state.rooms.filter(\.isOn).map(\.id))
+            return
+        }
+        guard let leaderHost = roomHosts[leader] else { return }
         await refreshTopology(from: [leader] + hold.rooms.filter { $0 != leader })
 
         // The leader: is it still playing our stream?

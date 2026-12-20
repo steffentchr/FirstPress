@@ -50,18 +50,45 @@ final class StreamServer {
         didSet { metadataBlock = Self.metadataBlock(for: title) }
     }
 
-    init(sink: any StreamSink, path: String) {
+    /// How long after the listener failed, or couldn't start, it is tried again.
+    static let listenAgainAfter: TimeInterval = 2
+
+    private let scheduler: any Scheduler
+    private var port: UInt16?
+    private var listenTimer: (any ScheduledWork)?
+    /// Rooms have nothing to fetch: the listener isn't up.
+    private(set) var isDown = false {
+        didSet { if isDown != oldValue { onDownChanged(isDown) } }
+    }
+    var onDownChanged: @MainActor (Bool) -> Void = { _ in }
+
+    init(sink: any StreamSink, path: String, scheduler: any Scheduler) {
         self.sink = sink
         self.path = path
+        self.scheduler = scheduler
     }
 
     func start(port: UInt16) {
         sink.setEventHandler { [weak self] event in
             self?.handle(event)
         }
-        // A port already in use leaves Rooms nothing to fetch; they show it
-        // as a stream error in the Sonos app. Nothing in the core can fix it.
-        try? sink.startListening(port: port)
+        self.port = port
+        listen()
+    }
+
+    /// Keeps trying: a port still held by a suspended listener frees itself.
+    private func listen() {
+        guard let port else { return }
+        listenTimer = nil
+        do {
+            try sink.startListening(port: port)
+            isDown = false
+        } catch {
+            isDown = true
+            listenTimer = scheduler.schedule(after: Self.listenAgainAfter) { [weak self] in
+                self?.listen()
+            }
+        }
     }
 
     /// Sends newly encoded frames to every client and keeps them for pre-roll.
@@ -94,6 +121,14 @@ final class StreamServer {
             send(audio: burst, to: id)
         case .disconnected(let id):
             clients[id] = nil
+        case .stoppedListening:
+            clients = [:]
+            isDown = true
+            sink.stopListening()
+            listenTimer?.cancel()
+            listenTimer = scheduler.schedule(after: Self.listenAgainAfter) { [weak self] in
+                self?.listen()
+            }
         }
     }
 

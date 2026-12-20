@@ -15,6 +15,9 @@ public struct FirstPressState: Sendable, Equatable {
     public var lastFm: LastFmState
     /// The iPhone's own output, as the Rooms sheet shows it.
     public var phoneOutput = PhoneOutputState()
+    /// The stream can't be served right now, so Rooms have nothing to fetch.
+    /// First Press keeps trying.
+    public var isStreamDown = false
 
     public init(
         input: InputState = InputState(),

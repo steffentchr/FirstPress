@@ -312,10 +312,10 @@ extension World {
         return try #require(firstPress.state.play)
     }
 
-    /// Lets the Record keep playing, with no new audio and no searches
-    /// answered, until the Play has run this long.
+    /// Lets the Record keep playing, with no searches answered, until the
+    /// Play has run this long.
     func playFor(_ seconds: TimeInterval, since play: Play) {
         let until = play.startedAt.addingTimeInterval(seconds)
-        scheduler.advance(by: max(0, until.timeIntervalSince(scheduler.now)))
+        music(seconds: max(0, until.timeIntervalSince(scheduler.now)))
     }
 }

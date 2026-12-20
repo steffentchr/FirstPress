@@ -30,6 +30,9 @@ struct RootView: View {
                     WaitingView(firstPress: firstPress, audioInput: audioInput, chooseInput: nil)
                 case .nowPlaying:
                     NowPlayingView(firstPress: firstPress, play: firstPress.state.play)
+                        .overlay(alignment: .top) {
+                            if firstPress.state.isStreamDown { StreamDownLine() }
+                        }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -102,6 +105,18 @@ struct RootView: View {
         appearance.colorScheme ?? windowAppearance.system
     }
     private var hidesControls: Bool { firstPress.state.hidesControls }
+}
+
+/// Shown over Now Playing while Rooms have nothing to fetch, so silent Rooms
+/// have an explanation on the phone.
+private struct StreamDownLine: View {
+    var body: some View {
+        Label("The Rooms can't reach First Press. Trying again…", systemImage: "exclamationmark.triangle")
+            .font(.footnote)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.thinMaterial, in: Capsule())
+    }
 }
 
 extension Appearance {

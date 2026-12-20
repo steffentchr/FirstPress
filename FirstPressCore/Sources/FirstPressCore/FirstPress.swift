@@ -110,7 +110,7 @@ public final class FirstPress {
         self.sonos = sonos
         self.streamSink = streamSink
         self.encoder = encoder
-        stream = StreamServer(sink: streamSink, path: Self.streamPath)
+        stream = StreamServer(sink: streamSink, path: Self.streamPath, scheduler: scheduler)
         detector = Detector(scheduler: scheduler) { [weak self] event in
             self?.handle(event)
         }
@@ -152,6 +152,7 @@ public final class FirstPress {
     private func startServices() {
         guard !servicesStarted else { return }
         servicesStarted = true
+        stream.onDownChanged = { [weak self] isDown in self?.state.isStreamDown = isDown }
         stream.start(port: Self.streamPort)
         startDiscovery()
         startMenuServer()
@@ -167,6 +168,8 @@ public final class FirstPress {
         case .interruptionBegan:
             state.input.status = .interrupted
             clearLevel()
+            // Its end isn't always reported.
+            retryCapture(after: Self.interruptionRetry)
         case .interruptionEnded, .mediaServicesReset:
             startCapture()
         }
@@ -233,6 +236,7 @@ public final class FirstPress {
     public func cameToForeground() {
         wakeScreen()
         showControls()
+        if captureTimer != nil, !isCapturing { startCapture() }
     }
 
     @ObservationIgnored private var blankTimer: (any ScheduledWork)?
@@ -288,6 +292,8 @@ public final class FirstPress {
             return
         }
         state.input.status = .present
+        lastBufferAt = scheduler.now
+        captureFailures = 0
         for frame in meter.add(buffer) {
             let level = window.add(frame)
             state.input.level = level
@@ -373,7 +379,19 @@ public final class FirstPress {
         detector.level(InputState.minimumLevel)
     }
 
+    /// How long capture may deliver nothing before it counts as lost.
+    static let captureQuietLimit: TimeInterval = 3
+    /// How long after an interruption began capture is tried again, in case
+    /// its end is never reported. Long, so a call isn't fought over.
+    static let interruptionRetry: TimeInterval = 30
+    /// How long First Press waits before starting capture again: doubling
+    /// after each attempt that brought no audio, to at most 30 s.
+    static let captureRetryDelays: [TimeInterval] = [1, 2, 4, 8, 16, 30]
+
     private func startCapture() {
+        let wasInterrupted = state.input.status == .interrupted
+        captureTimer?.cancel()
+        captureTimer = nil
         clearLevel()
         guard let chosen = settings.inputID else {
             state.input.status = .notChosen
@@ -389,16 +407,71 @@ public final class FirstPress {
         do {
             try audioInput.start(inputID: chosen)
             state.input.status = .present
+            lastBufferAt = scheduler.now
+            watchCapture()
         } catch AudioInputError.permissionDenied {
             state.input.status = .permissionDenied
         } catch AudioInputError.inputUnavailable {
             state.input.status = .missing
-        } catch AudioInputError.failed(let reason) {
-            state.input.status = .failed(reason)
         } catch {
-            state.input.status = .failed("\(error)")
+            // Whoever interrupted still holds the audio.
+            if wasInterrupted {
+                state.input.status = .interrupted
+                retryCapture(after: Self.interruptionRetry)
+                return
+            }
+            if case AudioInputError.failed(let reason) = error {
+                state.input.status = .failed(reason)
+            } else {
+                state.input.status = .failed("\(error)")
+            }
+            retryCapture(after: nextCaptureDelay())
         }
     }
+
+    private func nextCaptureDelay() -> TimeInterval {
+        let delay = Self.captureRetryDelays[min(captureFailures, Self.captureRetryDelays.count - 1)]
+        captureFailures += 1
+        return delay
+    }
+
+    private func retryCapture(after delay: TimeInterval) {
+        captureTimer?.cancel()
+        captureTimer = scheduler.schedule(after: delay) { [weak self] in
+            self?.captureTimer = nil
+            self?.startCapture()
+        }
+    }
+
+    /// An input that stops delivering says nothing, and the level would
+    /// stand still for ever: no audio for a while is treated as a lost
+    /// input, and capture is started again.
+    private func watchCapture() {
+        // After a restart that brought no audio, the next one waits longer.
+        let patience = max(Self.captureQuietLimit, nextCaptureDelay())
+        checkCapture(patience: patience)
+    }
+
+    private func checkCapture(patience: TimeInterval) {
+        let quiet = scheduler.now.timeIntervalSince(lastBufferAt)
+        // A hair early counts: the timer and the last buffer share a clock.
+        guard quiet < patience - 0.01 else {
+            startCapture()
+            return
+        }
+        captureTimer = scheduler.schedule(after: patience - quiet) { [weak self] in
+            guard let self else { return }
+            captureTimer = nil
+            guard isCapturing else { return }
+            // Audio since then earns the short wait again.
+            checkCapture(patience: captureFailures == 0 ? Self.captureQuietLimit : patience)
+        }
+    }
+
+    @ObservationIgnored private var captureTimer: (any ScheduledWork)?
+    @ObservationIgnored private var lastBufferAt = Date.distantPast
+    /// Attempts since audio last arrived.
+    @ObservationIgnored private var captureFailures = 0
 
     /// Keeps the chosen input's name, so it can be named while it isn't connected.
     private func rememberName(of device: AudioInputDevice) {

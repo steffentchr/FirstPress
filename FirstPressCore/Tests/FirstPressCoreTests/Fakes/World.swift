@@ -29,7 +29,7 @@ struct World {
     let scheduler = FakeScheduler()
     let store: FakeStore
     let sonos: FakeSonos
-    let sink = FakeStreamSink()
+    let sink: FakeStreamSink
     let encoder = PassThroughEncoder()
     let phoneOutput = FakePhoneOutput()
     let recognizer = FakeRecognizer()
@@ -47,6 +47,7 @@ struct World {
         settings: Settings = Settings(inputID: AudioInputDevice.deck.id),
         sonos: FakeSonos = FakeSonos(),
         store: FakeStore? = nil,
+        sink: FakeStreamSink = FakeStreamSink(),
         account: LastFmAccount? = .test,
         lastFm session: LastFmSession? = nil,
         keychain: FakeKeychain? = nil,
@@ -55,6 +56,7 @@ struct World {
         self.store = store ?? FakeStore(settings: settings)
         self.keychain = keychain ?? FakeKeychain(session: session)
         self.sonos = sonos
+        self.sink = sink
         lastFm.answers.merge(answers) { $1 }
         firstPress = FirstPress(
             audioInput: input,

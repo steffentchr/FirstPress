@@ -44,6 +44,15 @@ final class NetworkStreamServer: StreamSink {
         listener.newConnectionHandler = { connection in
             MainActor.assumeIsolated { self.accept(connection) }
         }
+        // A listener doesn't survive the app being suspended, or Wi-Fi
+        // going away. The core starts a new one.
+        listener.stateUpdateHandler = { [weak listener] state in
+            guard case .failed = state else { return }
+            MainActor.assumeIsolated {
+                guard let listener, self.listener === listener else { return }
+                self.handler?(.stoppedListening)
+            }
+        }
         listener.start(queue: .main)
         self.listener = listener
     }
@@ -51,7 +60,7 @@ final class NetworkStreamServer: StreamSink {
     func stopListening() {
         listener?.cancel()
         listener = nil
-        for id in clients.keys { close(StreamClientID(id)) }
+        for id in Array(clients.keys) { close(StreamClientID(id)) }
     }
 
     func sendHeaders(_ headers: [String: String], to client: StreamClientID) {

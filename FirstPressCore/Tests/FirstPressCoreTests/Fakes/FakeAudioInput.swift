@@ -10,6 +10,8 @@ final class FakeAudioInput: AudioInput {
     private(set) var stopCount = 0
     /// What the next `start` throws, if anything.
     var startError: AudioInputError?
+    /// How many of the next `start` calls fail for no lasting reason.
+    var startFailures = 0
     private var handler: (@MainActor (AudioInputEvent) -> Void)?
 
     init(availableInputs: [AudioInputDevice] = []) {
@@ -22,6 +24,10 @@ final class FakeAudioInput: AudioInput {
 
     func start(inputID: AudioInputDevice.ID) throws {
         startedInputs.append(inputID)
+        if startFailures > 0 {
+            startFailures -= 1
+            throw AudioInputError.failed("The audio session is busy")
+        }
         if let startError { throw startError }
     }
 

@@ -141,12 +141,11 @@ final class AVAudioSessionInput: AudioInput {
         }
     }
 
-    /// With the Phone output on, choosing another output (earphones, AirPlay)
-    /// can change the hardware's sample rate, and the engine then stops itself
-    /// without a route change that names a device. Treat that like a route
-    /// change so the core starts capture again from the chosen input. Only
-    /// while playback is allowed: with the Phone output off, capture behaves
-    /// exactly as before.
+    /// When the hardware's format changes (another output chosen with the
+    /// Phone output on, or the system reconfiguring by itself) the engine
+    /// stops itself without a route change that names a device. Treat that
+    /// like a route change so the core starts capture again from the chosen
+    /// input.
     private func observeConfigurationChange(of engine: AVAudioEngine) {
         let id = ObjectIdentifier(engine)
         engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
@@ -156,7 +155,7 @@ final class AVAudioSessionInput: AudioInput {
     }
 
     private func engineStoppedItself(_ id: ObjectIdentifier) {
-        guard allowsPlayback, let engine, ObjectIdentifier(engine) == id else { return }
+        guard let engine, ObjectIdentifier(engine) == id else { return }
         stopEngine()
         handler?(.routeChanged)
     }
