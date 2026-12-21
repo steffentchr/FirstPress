@@ -132,11 +132,7 @@ private struct FollowedRoomRow: View {
                         in: 0...100,
                         step: 1,
                         onEditingChanged: { editing in
-                            // Let go: the last volume goes at once.
-                            guard !editing,
-                                  let volume = firstPress.state.following?.rooms.first(where: { $0.id == room.id })?.volume
-                            else { return }
-                            firstPress.setFollowedVolume(volume, for: room.id)
+                            if !editing { firstPress.releaseFollowedVolume(for: room.id) }
                         }
                     )
                     .accessibilityLabel("Volume")

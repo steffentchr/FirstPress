@@ -23,6 +23,7 @@ final class AVAudioSessionInput: AudioInput {
     /// The Phone output is switched on, so the session must be able to play.
     private var allowsPlayback = false
     private var engineObserver: NSObjectProtocol?
+    private var isAskingPermission = false
 
     init() {
         // availableInputs is only filled in once the category can record.
@@ -77,9 +78,16 @@ final class AVAudioSessionInput: AudioInput {
         case .denied:
             throw AudioInputError.permissionDenied
         case .undetermined:
-            // Ask, then let the core try again through the usual route-change path.
-            AVAudioApplication.requestRecordPermission { @Sendable [weak self] _ in
-                Task { @MainActor in self?.handler?(.routeChanged) }
+            // Ask, then let the core try again through the usual route-change
+            // path. Once: the core also tries again by itself meanwhile.
+            if !isAskingPermission {
+                isAskingPermission = true
+                AVAudioApplication.requestRecordPermission { @Sendable [weak self] _ in
+                    Task { @MainActor in
+                        self?.isAskingPermission = false
+                        self?.handler?(.routeChanged)
+                    }
+                }
             }
             throw AudioInputError.failed("Waiting for microphone permission")
         case .granted:

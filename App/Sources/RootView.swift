@@ -12,7 +12,9 @@ struct RootView: View {
     let firstPress: FirstPress
     let audioInput: AVAudioSessionInput
     @State private var showingSettings = false
-    @State private var showingRooms = false
+    /// The open Rooms sheet, and whose Rooms it lists. Settled when it opens:
+    /// a link that drops under it must not swap in this phone's own Rooms.
+    @State private var roomsSheet: RoomsSheetKind?
     @State private var windowAppearance = WindowAppearance()
 
     private var page: Page { firstPress.state.page }
@@ -53,7 +55,9 @@ struct RootView: View {
                     Spacer()
                     // Before any input is chosen, no Rooms are looked for yet.
                     if page != .chooseInput(.noneChosen) {
-                        iconButton("Rooms", systemImage: "hifispeaker.2") { showingRooms = true }
+                        iconButton("Rooms", systemImage: "hifispeaker.2") {
+                            roomsSheet = page == .following ? .followed : .own
+                        }
                     }
                     iconButton("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
@@ -70,12 +74,11 @@ struct RootView: View {
                     .screenBlanker(firstPress)
                     .preferredColorScheme(sheetColorScheme)
             }
-            .sheet(isPresented: $showingRooms) {
+            .sheet(item: $roomsSheet) { kind in
                 Group {
-                    if page == .following {
-                        FollowedRoomsSheet(firstPress: firstPress)
-                    } else {
-                        RoomsSheet(firstPress: firstPress)
+                    switch kind {
+                    case .followed: FollowedRoomsSheet(firstPress: firstPress)
+                    case .own: RoomsSheet(firstPress: firstPress)
                     }
                 }
                     .screenBlanker(firstPress)
@@ -119,6 +122,12 @@ struct RootView: View {
         appearance.colorScheme ?? windowAppearance.system
     }
     private var hidesControls: Bool { firstPress.state.hidesControls }
+}
+
+private enum RoomsSheetKind: Identifiable {
+    case own
+    case followed
+    var id: Self { self }
 }
 
 /// Shown over Now Playing while Rooms have nothing to fetch, so silent Rooms

@@ -7,12 +7,14 @@ import Observation
 public final class FirstPress {
     public internal(set) var state = FirstPressState() {
         didSet {
-            if state.wantsToFollow != oldValue.wantsToFollow { followingMayHaveChanged() }
             // Cheap enough for every level meter update: most change none of these.
-            guard state.page != oldValue.page || state.session != oldValue.session || state.play != oldValue.play
-                || state.rooms != oldValue.rooms || state.phoneOutput != oldValue.phoneOutput
-            else { return }
-            menuMayHaveChanged()
+            if state.page != oldValue.page || state.session != oldValue.session || state.play != oldValue.play
+                || state.rooms != oldValue.rooms || state.phoneOutput != oldValue.phoneOutput {
+                menuMayHaveChanged()
+            }
+            // After the snapshot: followers hear how the Session ended
+            // before this phone stops being found.
+            if state.wantsToFollow != oldValue.wantsToFollow { followingMayHaveChanged() }
         }
     }
     /// Every Play kept on the phone, newest first, the current one included.
@@ -174,6 +176,7 @@ public final class FirstPress {
             receive(buffer)
         case .routeChanged:
             state.input.available = audioInput.availableInputs
+            captureFailures = 0
             startCapture()
         case .interruptionBegan:
             state.input.status = .interrupted
@@ -181,6 +184,7 @@ public final class FirstPress {
             // Its end isn't always reported.
             retryCapture(after: Self.interruptionRetry)
         case .interruptionEnded, .mediaServicesReset:
+            captureFailures = 0
             startCapture()
         }
     }
@@ -247,6 +251,7 @@ public final class FirstPress {
         wakeScreen()
         showControls()
         follower.retryNow()
+        captureFailures = 0
         if captureTimer != nil, !isCapturing { startCapture() }
     }
 
@@ -297,14 +302,15 @@ public final class FirstPress {
     private func receive(_ buffer: PCMBuffer) {
         // Only the chosen input counts, whatever the system routed to.
         guard isCapturing, buffer.inputID == settings.inputID else { return }
+        // Audio at a rate First Press doesn't take is still audio arriving.
+        lastBufferAt = scheduler.now
+        captureFailures = 0
         guard InputState.supportedSampleRates.contains(buffer.sampleRate) else {
             state.input.status = .unsupportedSampleRate(buffer.sampleRate)
             clearLevel()
             return
         }
         state.input.status = .present
-        lastBufferAt = scheduler.now
-        captureFailures = 0
         for frame in meter.add(buffer) {
             let level = window.add(frame)
             state.input.level = level
@@ -378,7 +384,7 @@ public final class FirstPress {
     /// Capture was started from the chosen input and nothing has stopped it since.
     private var isCapturing: Bool {
         switch state.input.status {
-        case .present, .unsupportedSampleRate: true
+        case .present, .quiet, .unsupportedSampleRate: true
         default: false
         }
     }
@@ -399,9 +405,9 @@ public final class FirstPress {
     static let interruptionRetry: TimeInterval = 30
     /// How long First Press waits before starting capture again: doubling
     /// after each attempt that brought no audio, to at most 30 s.
-    static let captureRetryDelays: [TimeInterval] = [1, 2, 4, 8, 16, 30]
+    static let captureRetryDelays = LinkFollower.retryDelays
 
-    private func startCapture() {
+    private func startCapture(becauseQuiet: Bool = false) {
         let wasInterrupted = state.input.status == .interrupted
         captureTimer?.cancel()
         captureTimer = nil
@@ -419,7 +425,8 @@ public final class FirstPress {
         rememberName(of: device)
         do {
             try audioInput.start(inputID: chosen)
-            state.input.status = .present
+            // Started again because nothing arrived: not fine until it does.
+            state.input.status = becauseQuiet ? .quiet : .present
             lastBufferAt = scheduler.now
             watchCapture()
         } catch AudioInputError.permissionDenied {
@@ -438,11 +445,12 @@ public final class FirstPress {
             } else {
                 state.input.status = .failed("\(error)")
             }
-            retryCapture(after: nextCaptureDelay())
+            retryCapture(after: takeCaptureDelay())
         }
     }
 
-    private func nextCaptureDelay() -> TimeInterval {
+    /// The delay for this attempt; the next one's is longer.
+    private func takeCaptureDelay() -> TimeInterval {
         let delay = Self.captureRetryDelays[min(captureFailures, Self.captureRetryDelays.count - 1)]
         captureFailures += 1
         return delay
@@ -461,7 +469,7 @@ public final class FirstPress {
     /// input, and capture is started again.
     private func watchCapture() {
         // After a restart that brought no audio, the next one waits longer.
-        let patience = max(Self.captureQuietLimit, nextCaptureDelay())
+        let patience = max(Self.captureQuietLimit, takeCaptureDelay())
         checkCapture(patience: patience)
     }
 
@@ -469,7 +477,7 @@ public final class FirstPress {
         let quiet = scheduler.now.timeIntervalSince(lastBufferAt)
         // A hair early counts: the timer and the last buffer share a clock.
         guard quiet < patience - 0.01 else {
-            startCapture()
+            startCapture(becauseQuiet: true)
             return
         }
         captureTimer = scheduler.schedule(after: patience - quiet) { [weak self] in

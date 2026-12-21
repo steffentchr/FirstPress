@@ -119,15 +119,15 @@ public final class LinkFollower {
     public private(set) var state = LinkState() {
         didSet { if state != oldValue { onChange(state) } }
     }
-    /// Called with every change to `state`.
     public var onChange: @MainActor (LinkState) -> Void = { _ in }
-    /// Called with each snapshot before it replaces the last one. `isFirst`
-    /// for the first since the link came up: what it shows was already so.
-    public var onSnapshot: @MainActor (_ last: MenuSnapshot?, _ next: MenuSnapshot, _ isFirst: Bool) -> Void = { _, _, _ in }
+    /// Called with each snapshot before it replaces the last one in `state`.
+    /// `isFirst` for the first since the link came up: what it shows was
+    /// already so, and is no news.
+    public var onSnapshot: @MainActor (_ next: MenuSnapshot, _ isFirst: Bool) -> Void = { _, _ in }
 
     private let link: any MenuLink
     private let scheduler: any Scheduler
-    private var isFollowing = false
+    public private(set) var isStarted = false
     private var retryTimer: (any ScheduledWork)?
     /// Failed attempts since the link was last up.
     private var failures = 0
@@ -140,12 +140,9 @@ public final class LinkFollower {
         self.scheduler = scheduler
     }
 
-    public var isStarted: Bool { isFollowing }
-
-    /// Starts looking for First Press.
     public func start() {
-        guard !isFollowing else { return }
-        isFollowing = true
+        guard !isStarted else { return }
+        isStarted = true
         link.setEventHandler { [weak self] event in
             self?.handle(event)
         }
@@ -154,8 +151,8 @@ public final class LinkFollower {
 
     /// Stops following and forgets what was followed.
     public func stop() {
-        guard isFollowing else { return }
-        isFollowing = false
+        guard isStarted else { return }
+        isStarted = false
         retryTimer?.cancel()
         retryTimer = nil
         for timer in volumeTimers.values { timer.cancel() }
@@ -169,7 +166,7 @@ public final class LinkFollower {
     /// Tries again now rather than at the end of the retry delay, and starts
     /// the delays over: the listener just picked the device up.
     public func retryNow() {
-        guard isFollowing, state.connection != .connected, state.connection != .needsUpdate else { return }
+        guard isStarted, state.connection != .connected, state.connection != .needsUpdate else { return }
         retryTimer?.cancel()
         retryTimer = nil
         failures = 0
@@ -210,7 +207,12 @@ public final class LinkFollower {
         }
     }
 
-    /// Switches the phone's own Phone output on or off.
+    /// A dragged slider let go: the volume it was left at goes at once.
+    public func releaseVolume(for id: MenuSnapshot.Room.ID) {
+        guard let volume = state.draggedVolumes[id] else { return }
+        setVolume(volume, for: id)
+    }
+
     public func switchPhoneOutput(on: Bool) {
         send(.switchPhoneOutput(on: on))
     }
@@ -226,7 +228,7 @@ public final class LinkFollower {
     }
 
     private func handle(_ event: MenuLinkEvent) {
-        guard isFollowing else { return }
+        guard isStarted else { return }
         switch event {
         case .connected:
             failures = 0
@@ -245,7 +247,7 @@ public final class LinkFollower {
         case .received(let data):
             switch MenuWire.decode(data) {
             case .snapshot(let snapshot):
-                onSnapshot(state.snapshot, snapshot, awaitingFirstSnapshot)
+                onSnapshot(snapshot, awaitingFirstSnapshot)
                 awaitingFirstSnapshot = false
                 var next = state
                 next.snapshot = snapshot

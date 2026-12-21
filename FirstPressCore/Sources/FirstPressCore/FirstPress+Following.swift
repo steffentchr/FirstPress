@@ -11,21 +11,21 @@ extension FirstPress {
         if state.wantsToFollow {
             stopMenuServer()
             guard !follower.isStarted else { return }
-            follower.onChange = { [weak self] link in
-                self?.followed(link)
+            follower.onChange = { [weak self] followed in
+                self?.show(followed)
             }
             follower.start()
-            followed(follower.state)
+            show(follower.state)
         } else {
             follower.stop()
-            followed(follower.state)
+            show(follower.state)
             startMenuServer()
         }
     }
 
-    private func followed(_ link: LinkState) {
+    private func show(_ followed: LinkState) {
         let wasPlaying = state.following?.isRecordPlaying == true
-        let next = follower.isStarted ? link : nil
+        let next = follower.isStarted ? followed : nil
         if state.following != next { state.following = next }
         // As for a Record here: the screen wakes when one starts, and the
         // blank-after time starts when it ends.
@@ -45,9 +45,15 @@ extension FirstPress {
     }
 
     /// Intent from the Rooms sheet while following: a volume slider moved
-    /// while being dragged. Call `setFollowedVolume` on release.
+    /// while being dragged. Call `releaseFollowedVolume` when it's let go.
     public func dragFollowedVolume(_ volume: Int, for id: MenuSnapshot.Room.ID) {
         follower.dragVolume(volume, for: id)
+    }
+
+    /// Intent from the Rooms sheet while following: the dragged slider was
+    /// let go.
+    public func releaseFollowedVolume(for id: MenuSnapshot.Room.ID) {
+        follower.releaseVolume(for: id)
     }
 
     /// Intent from the Rooms sheet while following: switch the followed

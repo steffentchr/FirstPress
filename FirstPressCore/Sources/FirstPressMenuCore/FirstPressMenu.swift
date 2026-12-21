@@ -167,7 +167,7 @@ public final class FirstPressMenu {
         follower.onChange = { [weak self] state in
             self?.linkState = state
         }
-        follower.onSnapshot = { [weak self] _, next, isFirst in
+        follower.onSnapshot = { [weak self] next, isFirst in
             guard let self else { return }
             awaitingFirstSnapshot = isFirst
             notifyIfNew(next.track)

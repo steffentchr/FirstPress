@@ -55,6 +55,10 @@ final class StreamServer {
 
     private let scheduler: any Scheduler
     private var port: UInt16?
+    /// How long a new listener must stay up before Rooms are taken to be
+    /// served again: a port still in use shows only after the start returned.
+    static let listenSettles: TimeInterval = 1
+
     private var listenTimer: (any ScheduledWork)?
     /// Rooms have nothing to fetch: the listener isn't up.
     private(set) var isDown = false {
@@ -82,12 +86,21 @@ final class StreamServer {
         listenTimer = nil
         do {
             try sink.startListening(port: port)
-            isDown = false
-        } catch {
-            isDown = true
-            listenTimer = scheduler.schedule(after: Self.listenAgainAfter) { [weak self] in
-                self?.listen()
+            guard isDown else { return }
+            listenTimer = scheduler.schedule(after: Self.listenSettles) { [weak self] in
+                self?.listenTimer = nil
+                self?.isDown = false
             }
+        } catch {
+            listenAgainSoon()
+        }
+    }
+
+    private func listenAgainSoon() {
+        isDown = true
+        listenTimer?.cancel()
+        listenTimer = scheduler.schedule(after: Self.listenAgainAfter) { [weak self] in
+            self?.listen()
         }
     }
 
@@ -123,12 +136,8 @@ final class StreamServer {
             clients[id] = nil
         case .stoppedListening:
             clients = [:]
-            isDown = true
             sink.stopListening()
-            listenTimer?.cancel()
-            listenTimer = scheduler.schedule(after: Self.listenAgainAfter) { [weak self] in
-                self?.listen()
-            }
+            listenAgainSoon()
         }
     }
 

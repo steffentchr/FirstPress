@@ -49,7 +49,8 @@ extension FirstPress {
         guard let leader = hold.leader else {
             // No Room took the stream yet: the phone had no address, or none
             // answered. Stepped-back Rooms are passed over, as ever.
-            await takeOver(state.rooms.filter(\.isOn).map(\.id))
+            let waiting = state.rooms.filter { $0.isOn && $0.isReachable && !$0.isSteppedBack }.map(\.id)
+            if !waiting.isEmpty { await takeOver(waiting) }
             return
         }
         guard let leaderHost = roomHosts[leader] else { return }

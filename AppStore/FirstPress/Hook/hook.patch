@@ -39,14 +39,16 @@ diff --git a/App/Sources/RootView.swift b/App/Sources/RootView.swift
 index ca80fce..500eb1e 100644
 --- a/App/Sources/RootView.swift
 +++ b/App/Sources/RootView.swift
-@@ -11,9 +11,9 @@ import FirstPressCore
+@@ -11,11 +11,11 @@ import FirstPressCore
  struct RootView: View {
      let firstPress: FirstPress
      let audioInput: AVAudioSessionInput
 -    @State private var showingSettings = false
--    @State private var showingRooms = false
 +    @State private var showingSettings = ScreenshotDemo.scene == "settings"
-+    @State private var showingRooms = ScreenshotDemo.scene == "rooms"
+     /// The open Rooms sheet, and whose Rooms it lists. Settled when it opens:
+     /// a link that drops under it must not swap in this phone's own Rooms.
+-    @State private var roomsSheet: RoomsSheetKind?
++    @State private var roomsSheet: RoomsSheetKind? = ScreenshotDemo.scene == "rooms" ? .own : nil
      @State private var windowAppearance = WindowAppearance()
  
      private var page: Page { firstPress.state.page }

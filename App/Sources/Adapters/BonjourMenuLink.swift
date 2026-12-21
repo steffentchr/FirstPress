@@ -19,8 +19,9 @@ final class BonjourMenuLink: MenuLink {
     }
 
     func connect() {
-        // Already looking, or already linked.
-        guard browser == nil, connection == nil else { return }
+        guard connection == nil else { return }
+        // A browser left over from before the app was suspended finds nothing.
+        stopBrowsing()
         let browser = NWBrowser(for: .bonjour(type: MenuNetwork.serviceType, domain: nil), using: .tcp)
         browser.browseResultsChangedHandler = { results, _ in
             MainActor.assumeIsolated {
@@ -33,12 +34,12 @@ final class BonjourMenuLink: MenuLink {
                 guard self.browser === browser else { return }
                 switch state {
                 case .waiting(let error) where Self.isLocalNetworkDenied(error):
-                    // The browser waits, and goes on by itself once macOS
-                    // allows First Press Menu on the local network.
+                    // The browser waits, and goes on by itself once the
+                    // local network is allowed.
                     self.handler?(.localNetworkDenied)
                 case .failed, .cancelled:
-                    // Never left stuck: First Press Menu's model calls
-                    // connect() again, which starts a new browser.
+                    // Never left stuck: the core calls connect() again,
+                    // which starts a new browser.
                     self.stopBrowsing()
                     self.handler?(.disconnected)
                 default:
@@ -50,8 +51,8 @@ final class BonjourMenuLink: MenuLink {
         self.browser = browser
     }
 
-    /// Bonjour's answer when macOS hasn't allowed First Press Menu on the
-    /// local network (System Settings › Privacy & Security › Local Network).
+    /// Bonjour's answer when the system hasn't allowed the app on the local
+    /// network.
     nonisolated private static func isLocalNetworkDenied(_ error: NWError) -> Bool {
         guard case .dns(let code) = error else { return false }
         return code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied)

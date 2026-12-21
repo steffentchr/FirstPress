@@ -38,7 +38,7 @@ struct TakeoverRetryTests {
         world.music(seconds: 12)
         await settle()
 
-        #expect(!sonos.calls(to: .kitchen, since: mark).contains { $0.action == "SetAVTransportURI" })
-        #expect(sonos.calls(to: .livingRoom, since: mark).isEmpty)
+        #expect(sonos.requests(to: .kitchen, since: mark).isEmpty)
+        #expect(sonos.requests(to: .livingRoom, since: mark).isEmpty)
     }
 }

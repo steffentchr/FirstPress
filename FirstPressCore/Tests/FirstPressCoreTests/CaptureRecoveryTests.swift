@@ -15,6 +15,33 @@ struct CaptureRecoveryTests {
 
         #expect(world.input.startedInputs.count == 2)
         #expect(world.firstPress.state.input.level == nil)
+        #expect(world.firstPress.state.input.status == .quiet)
+
+        world.music(seconds: 1)
+        #expect(world.firstPress.state.input.status == .present)
+    }
+
+    @Test("An input at a sample rate First Press doesn't take is delivering, so capture is left alone")
+    func unsupportedRateIsNotQuiet() {
+        let world = World()
+
+        world.music(seconds: 20, sampleRate: 96_000)
+
+        #expect(world.firstPress.state.input.status == .unsupportedSampleRate(96_000))
+        #expect(world.input.startedInputs.count == 1)
+    }
+
+    @Test("After the deck is plugged in again, a quiet capture is noticed in seconds, not at the end of a long wait")
+    func replugStartsTheWaitsOver() {
+        let world = World()
+        world.scheduler.advance(by: 120)
+        world.input.unplug(AudioInputDevice.deck.id)
+        world.input.plugIn(.deck)
+        let starts = world.input.startedInputs.count
+
+        world.scheduler.advance(by: 4)
+
+        #expect(world.input.startedInputs.count == starts + 1)
     }
 
     @Test("A Session whose audio stopped arriving flips and ends by the stop delay, not never")

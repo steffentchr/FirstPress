@@ -104,6 +104,32 @@ struct FollowingTests {
         #expect(world.firstPress.state.rooms.first { $0.id == kitchen }?.volume == 40)
     }
 
+    @Test("Letting a dragged slider go sends the volume it was left at, at once")
+    func releaseSendsTheLastVolume() async {
+        let (world, _, follower) = await household()
+        let kitchen = FakeRoom.kitchen.uuid
+        follower.firstPress.dragFollowedVolume(50, for: kitchen)
+        follower.firstPress.dragFollowedVolume(55, for: kitchen)
+
+        follower.firstPress.releaseFollowedVolume(for: kitchen)
+
+        #expect(world.firstPress.state.rooms.first { $0.id == kitchen }?.volume == 55)
+    }
+
+    @Test("A Session that ends with the deck unplugged: followers hear it ended before the phone stops being found")
+    func lastSnapshotBeforeLeaving() async throws {
+        let world = World()
+        let (menu, _) = world.firstPressMenu()
+        _ = try await world.identify(.ballad)
+        world.input.unplug(AudioInputDevice.deck.id)
+
+        world.scheduler.advance(by: world.firstPress.state.detection.stopDelay + 1)
+
+        #expect(world.firstPress.state.session == .idle)
+        #expect(menu.connection == .cantBeReached)
+        #expect(menu.header == .lookingForFirstPress)
+    }
+
     @Test("The follower switches the deck phone's Phone output")
     func phoneOutput() {
         let world = World()

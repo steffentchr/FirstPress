@@ -47,7 +47,10 @@ final class NetworkStreamServer: StreamSink {
         // A listener doesn't survive the app being suspended, or Wi-Fi
         // going away. The core starts a new one.
         listener.stateUpdateHandler = { [weak listener] state in
-            guard case .failed = state else { return }
+            switch state {
+            case .failed, .waiting: break
+            default: return
+            }
             MainActor.assumeIsolated {
                 guard let listener, self.listener === listener else { return }
                 self.handler?(.stoppedListening)

@@ -113,6 +113,7 @@ struct InputStatusView: View {
         case .notChosen: "Choose the input in Settings."
         case .missing: "The chosen input isn't connected. Check the cable."
         case .present: ""
+        case .quiet: "No audio is arriving from the input. Trying again…"
         case .interrupted: "Another app is using audio."
         case .permissionDenied: "First Press can't use the input. Allow microphone access in Settings › Permissions."
         case .unsupportedSampleRate(let rate): "The input runs at \(Int(rate)) Hz. First Press takes 44.1 or 48 kHz."

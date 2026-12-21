@@ -150,6 +150,8 @@ public struct InputState: Sendable, Equatable {
         case missing
         /// Capturing from the chosen input.
         case present
+        /// Capture runs but no audio arrives: First Press keeps starting it again.
+        case quiet
         /// Another app or a call has the audio session for now.
         case interrupted
         /// Microphone access has not been granted.

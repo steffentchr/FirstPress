@@ -1,6 +1,6 @@
 # A First Press without a deck follows another over First Press Menu's link
 
-A First Press with no record deck connected finds another First Press and shows and controls it, over the same link First Press Menu uses (ADR-0004): the same Bonjour service, the same WebSocket, the same snapshot and the same three commands. The phone is a second kind of client of that link, so the wire contract doesn't change and stays at major 1.
+A First Press with no record deck connected finds another First Press and shows and controls it, over the same link First Press Menu uses (ADR-0004): the same Bonjour service, the same WebSocket, the same snapshot and the same three commands. A following phone is a second kind of follower on that link, beside First Press Menu, so the wire contract doesn't change and stays at major 1.
 
 A First Press is found only while it has a deck or a Session. Without either it stops advertising and looks instead. So nothing ever links to a phone that isn't playing, and a phone never finds itself.
 
@@ -14,5 +14,5 @@ A First Press is found only while it has a deck or a Session. Without either it 
 ## Considered Options
 
 - A separate model in the app beside `FirstPress`, as First Press Menu has: less code moved, but the page would be decided in the app and tested at a second seam.
-- Keep advertising without a deck and let clients pick the phone whose snapshot shows a deck: every client would have to connect to all phones found to choose one.
+- Keep advertising without a deck and let followers pick the phone whose snapshot shows a deck: each would have to connect to all phones found to choose one.
 - A "Follow another First Press" button instead of looking by itself: no prompt at first launch, but one more thing to set up on a phone whose only job is to follow.

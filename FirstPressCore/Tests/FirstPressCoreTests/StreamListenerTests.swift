@@ -36,6 +36,19 @@ struct StreamListenerTests {
         #expect(!world.firstPress.state.isStreamDown)
     }
 
+    @Test("A listener that keeps failing right after it starts stays shown as down, without blinking")
+    func staysDownWhileItKeepsFailing() {
+        let world = World()
+        world.sink.failListening()
+
+        for _ in 0..<5 {
+            world.scheduler.advance(by: 2)
+            #expect(world.sink.listeningPort == FirstPress.streamPort)
+            #expect(world.firstPress.state.isStreamDown)
+            world.sink.failListening()
+        }
+    }
+
     @Test("Clients of a failed listener get nothing more: no audio goes to a dead connection")
     func forgetsClientsOfAFailedListener() throws {
         let world = World()
